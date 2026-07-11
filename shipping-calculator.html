@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>คำนวณค่าสินค้า & ค่าชิปปิ้ง</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --navy:#16324F;
+    --navy-deep:#0E2438;
+    --slate-bg:#EEF2F6;
+    --teal:#0F8A82;
+    --teal-deep:#0A6960;
+    --line:#D7DEE6;
+    --ink:#16232F;
+    --ink-soft:#5A6B7A;
+    --paper:#FDFDFB;
+  }
+  body{ font-family:'Sarabun', sans-serif; background:var(--slate-bg); color:var(--ink); }
+  .font-display{ font-family:'Kanit', sans-serif; }
+  .tabular{ font-variant-numeric: tabular-nums; }
+
+  /* Receipt look */
+  .receipt{
+    background: var(--paper);
+    position: relative;
+    box-shadow: 0 1px 2px rgba(22,50,79,0.06), 0 12px 32px -12px rgba(22,50,79,0.25);
+  }
+  .receipt::before, .receipt::after{
+    content:"";
+    position:absolute;
+    left:0; right:0;
+    height:10px;
+    background-image: radial-gradient(circle at 10px 5px, var(--slate-bg) 5px, transparent 5.5px);
+    background-size: 20px 10px;
+    background-repeat: repeat-x;
+  }
+  .receipt::before{ top:-5px; }
+  .receipt::after{ bottom:-5px; transform: rotate(180deg); }
+
+  .dashed{ border-top: 1.5px dashed var(--line); }
+
+  input[type="number"]{
+    -moz-appearance: textfield;
+  }
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button{
+    -webkit-appearance:none; margin:0;
+  }
+
+  .seg-btn{
+    transition: all .15s ease;
+  }
+  .seg-btn[data-active="true"]{
+    background: var(--navy);
+    color: #fff;
+    box-shadow: 0 4px 10px -3px rgba(22,50,79,0.45);
+  }
+  .seg-btn-inner[data-active="true"]{
+    background: var(--teal);
+    color: #fff;
+  }
+
+  .field-input{
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .field-input:focus{
+    outline: none;
+    border-color: var(--teal);
+    box-shadow: 0 0 0 3px rgba(15,138,130,0.15);
+  }
+
+  .toggle-track{ transition: background-color .2s ease; }
+  .toggle-thumb{ transition: transform .2s ease; }
+
+  .flash{
+    animation: flashPulse .5s ease;
+  }
+  @keyframes flashPulse{
+    0%{ background-color: rgba(15,138,130,0.12); }
+    100%{ background-color: transparent; }
+  }
+
+  ::selection{ background: rgba(15,138,130,0.25); }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body class="min-h-screen">
+
+<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+
+  <!-- Header -->
+  <header class="mb-8 sm:mb-10">
+    <div class="flex items-center gap-3 mb-2">
+      <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:var(--navy);">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.29 2.29A1 1 0 0 0 5.41 17H17M17 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0ZM9 19a2 2 0 1 0 4 0 2 2 0 0 0-4 0Z"/></svg>
+      </div>
+      <div>
+        <h1 class="font-display text-2xl sm:text-3xl font-semibold" style="color:var(--navy-deep);">คำนวณค่าสินค้า & ค่าชิปปิ้ง</h1>
+      </div>
+    </div>
+    <p class="text-sm sm:text-base ml-[52px] -mt-1" style="color:var(--ink-soft);">กรอกข้อมูลด้านซ้าย ระบบจะสรุปยอดให้อัตโนมัติในใบสรุปด้านขวา</p>
+  </header>
+
+  <div class="grid grid-cols-1 lg:grid-cols-5 gap-6 lg:gap-8 items-start">
+
+    <!-- LEFT: FORM -->
+    <div class="lg:col-span-3 space-y-5">
+
+      <!-- Card: ข้อมูลสินค้า -->
+      <section class="bg-white rounded-2xl border p-5 sm:p-6" style="border-color:var(--line);">
+        <div class="flex items-center gap-2 mb-4">
+          <span class="font-display text-xs font-semibold tracking-wider px-2 py-1 rounded" style="background:var(--slate-bg); color:var(--navy);">01</span>
+          <h2 class="font-display text-lg font-semibold" style="color:var(--navy-deep);">ข้อมูลสินค้า</h2>
+        </div>
+
+        <!-- Row: currency select -->
+        <div class="mb-4">
+          <label class="block text-sm font-medium mb-1.5" style="color:var(--ink-soft);">สกุลเงินต่างประเทศ</label>
+          <select id="currency"
+            class="field-input w-full sm:w-56 rounded-lg border px-3.5 py-2.5 text-sm font-medium bg-white" style="border-color:var(--line); color:var(--ink);">
+            <option value="CNY" selected>CNY ¥ (หยวน)</option>
+            <option value="USD">USD $</option>
+            <option value="JPY">JPY ¥ (เยน)</option>
+            <option value="KRW">KRW ₩</option>
+            <option value="EUR">EUR €</option>
+            <option value="GBP">GBP £</option>
+            <option value="HKD">HKD $</option>
+            <option value="TWD">TWD $</option>
+            <option value="VND">VND ₫</option>
+          </select>
+        </div>
+
+        <!-- Row 1: ราคาสินค้า / ค่าส่งต่างประเทศ / เรทค่าเงิน -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-sm font-medium mb-1.5" style="color:var(--ink-soft);">ราคาสินค้า <span id="curTag1" class="tabular"></span></label>
+            <input id="price" type="number" min="0" step="0.01" placeholder="0.00"
+              class="field-input w-full rounded-lg border px-3.5 py-2.5 text-base tabular" style="border-color:var(--line);">
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1.5" style="color:var(--ink-soft);">ค่าส่งต่างประเทศ <span id="curTag2" class="tabular"></span></label>
+            <input id="foreignShipping" type="number" min="0" step="0.01" placeholder="0.00"
+              class="field-input w-full rounded-lg border px-3.5 py-2.5 text-base tabular" style="border-color:var(--line);">
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1.5" style="color:var(--ink-soft);">เรทค่าเงิน (บาท/หน่วย)</label>
+            <input id="exchangeRate" type="number" min="0" step="0.0001" placeholder="เช่น 5.20"
+              class="field-input w-full rounded-lg border px-3.5 py-2.5 text-base tabular" style="border-color:var(--line);">
+          </div>
+        </div>
+
+        <div class="mt-3 flex items-center justify-between text-sm rounded-lg px-3.5 py-2.5" style="background:var(--slate-bg);">
+          <span style="color:var(--ink-soft);">(ราคาสินค้า + ค่าส่งต่างประเทศ) × เรทค่าเงิน</span>
+          <span id="convertedPreview" class="font-display font-semibold tabular" style="color:var(--teal-deep);">฿0.00</span>
+        </div>
+
+        <div class="dashed my-5"></div>
+
+        <!-- Row 2: น้ำหนักสินค้า / ราคาชิปปิ้ง -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium mb-1.5" style="color:var(--ink-soft);">น้ำหนักสินค้า (kg)</label>
+            <input id="weight" type="number" min="0" step="0.01" placeholder="0.00"
+              class="field-input w-full rounded-lg border px-3.5 py-2.5 text-base tabular" style="border-color:var(--line);">
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1.5" style="color:var(--ink-soft);">ราคาชิปปิ้ง (บาท/kg)</label>
+            <input id="pricePerKg" type="number" min="0" step="0.01" placeholder="0.00"
+              class="field-input w-full rounded-lg border px-3.5 py-2.5 text-base tabular" style="border-color:var(--line);">
+          </div>
+        </div>
+        <div class="mt-3 flex items-center justify-between text-sm rounded-lg px-3.5 py-2.5" style="background:var(--slate-bg);">
+          <span style="color:var(--ink-soft);">ค่าชิปปิ้ง = น้ำหนักสินค้า × ราคาชิปปิ้ง</span>
+          <span id="shippingPreview" class="font-display font-semibold tabular" style="color:var(--teal-deep);">฿0.00</span>
+        </div>
+
+        <div class="dashed my-5"></div>
+
+        <!-- Row 3: ค่าส่งในประเทศ -->
+        <div>
+          <label class="block text-sm font-medium mb-1.5" style="color:var(--ink-soft);">ค่าส่งในประเทศ (บาท)</label>
+          <input id="domesticShipping" type="number" min="0" step="0.01" placeholder="0.00"
+            class="field-input w-full sm:w-64 rounded-lg border px-3.5 py-2.5 text-base tabular" style="border-color:var(--line);">
+        </div>
+      </section>
+
+      <!-- Card: ค่าบริการ -->
+      <section class="bg-white rounded-2xl border p-5 sm:p-6" style="border-color:var(--line);">
+        <div class="flex items-center gap-2 mb-4">
+          <span class="font-display text-xs font-semibold tracking-wider px-2 py-1 rounded" style="background:var(--slate-bg); color:var(--navy);">02</span>
+          <h2 class="font-display text-lg font-semibold" style="color:var(--navy-deep);">ค่าบริการ</h2>
+        </div>
+        <p class="text-xs mb-3" style="color:var(--ink-soft);">คิดเป็นเปอร์เซ็นต์บวกเพิ่มจากยอดรวมต้นทุนทั้งหมด (สินค้า + ค่าส่งต่างประเทศที่แปลงเป็นบาทแล้ว + ค่าชิปปิ้ง + ค่าส่งในประเทศ)</p>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" data-fee="5" class="seg-btn font-display font-medium rounded-lg py-2.5 text-sm border" style="border-color:var(--line);">5%</button>
+          <button type="button" data-fee="10" class="seg-btn font-display font-medium rounded-lg py-2.5 text-sm border" style="border-color:var(--line);">10%</button>
+          <button type="button" data-fee="custom" class="seg-btn font-display font-medium rounded-lg py-2.5 text-sm border" style="border-color:var(--line);">กำหนดเอง</button>
+        </div>
+
+        <div id="customFeeBox" class="hidden mt-4 space-y-3">
+          <div class="flex rounded-lg border overflow-hidden w-fit" style="border-color:var(--line);">
+            <button type="button" data-custom-type="percent" class="seg-btn-inner text-sm font-medium px-3.5 py-2" data-active="true">เปอร์เซ็นต์ (%)</button>
+            <button type="button" data-custom-type="amount" class="seg-btn-inner text-sm font-medium px-3.5 py-2 border-l" style="border-color:var(--line);">จำนวนเงินคงที่ (บาท)</button>
+          </div>
+          <input id="customFeeValue" type="number" min="0" step="0.01" placeholder="0.00"
+            class="field-input w-full sm:w-64 rounded-lg border px-3.5 py-2.5 text-base tabular" style="border-color:var(--line);">
+        </div>
+      </section>
+
+      <!-- Card: VAT -->
+      <section class="bg-white rounded-2xl border p-5 sm:p-6" style="border-color:var(--line);">
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex items-center gap-2">
+            <span class="font-display text-xs font-semibold tracking-wider px-2 py-1 rounded" style="background:var(--slate-bg); color:var(--navy);">03</span>
+            <div>
+              <h2 class="font-display text-lg font-semibold" style="color:var(--navy-deep);">ภาษีมูลค่าเพิ่ม (VAT)</h2>
+              <p class="text-xs mt-0.5" style="color:var(--ink-soft);">คิด VAT 7% จากราคารวมค่าบริการแล้ว</p>
+            </div>
+          </div>
+          <button id="vatToggle" type="button" data-on="false" class="toggle-track shrink-0 w-12 h-7 rounded-full relative" style="background:var(--line);">
+            <span class="toggle-thumb absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow block"></span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Buttons -->
+      <div class="flex gap-3 pt-1">
+        <button id="calcBtn" class="font-display font-semibold flex-1 rounded-xl py-3.5 text-white text-base transition hover:brightness-110 active:scale-[0.99]" style="background:var(--teal);">
+          คำนวณ
+        </button>
+        <button id="resetBtn" class="font-display font-medium rounded-xl py-3.5 px-6 text-base border transition hover:bg-slate-50 active:scale-[0.99]" style="border-color:var(--line); color:var(--ink-soft);">
+          ล้างข้อมูล
+        </button>
+      </div>
+    </div>
+
+    <!-- RIGHT: RECEIPT SUMMARY -->
+    <div class="lg:col-span-2 lg:sticky lg:top-8">
+      <div id="receipt" class="receipt rounded-sm px-5 sm:px-6 pt-8 pb-7">
+        <div class="text-center mb-5">
+          <p class="font-display text-xs tracking-[0.25em]" style="color:var(--ink-soft);">ใบสรุปยอด</p>
+          <h3 class="font-display text-xl font-semibold mt-1" style="color:var(--navy-deep);">SHIPPING RECEIPT</h3>
+        </div>
+
+        <div class="dashed"></div>
+
+        <dl class="py-4 space-y-2.5 text-sm">
+          <div class="flex justify-between items-baseline">
+            <dt style="color:var(--ink-soft);">ราคาสินค้า <span id="rPriceOriginal" class="tabular"></span></dt>
+            <dd id="rProduct" class="tabular font-medium">฿0.00</dd>
+          </div>
+          <div class="flex justify-between items-baseline">
+            <dt style="color:var(--ink-soft);">ค่าส่งต่างประเทศ <span id="rForeignOriginal" class="tabular"></span></dt>
+            <dd id="rForeign" class="tabular font-medium">฿0.00</dd>
+          </div>
+          <div class="flex justify-between items-baseline pt-1">
+            <dt class="font-medium" style="color:var(--ink);">รวมแปลงเป็นบาท</dt>
+            <dd id="rConvertedTotal" class="tabular font-semibold">฿0.00</dd>
+          </div>
+        </dl>
+
+        <div class="dashed"></div>
+
+        <dl class="py-4 space-y-2.5 text-sm">
+          <div class="flex justify-between items-baseline">
+            <dt style="color:var(--ink-soft);">ค่าชิปปิ้ง <span id="rWeightNote" class="tabular"></span></dt>
+            <dd id="rShipping" class="tabular font-medium">฿0.00</dd>
+          </div>
+          <div class="flex justify-between items-baseline">
+            <dt style="color:var(--ink-soft);">ค่าส่งในประเทศ</dt>
+            <dd id="rDomestic" class="tabular font-medium">฿0.00</dd>
+          </div>
+          <div class="flex justify-between items-baseline pt-1">
+            <dt class="font-medium" style="color:var(--ink);">ต้นทุนรวมก่อนค่าบริการ</dt>
+            <dd id="rBaseTotal" class="tabular font-semibold">฿0.00</dd>
+          </div>
+        </dl>
+
+        <div class="dashed"></div>
+
+        <dl class="py-4 space-y-2.5 text-sm">
+          <div class="flex justify-between items-baseline">
+            <dt style="color:var(--ink-soft);">ค่าบริการ <span id="rFeeNote" class="tabular"></span></dt>
+            <dd id="rFee" class="tabular font-medium">฿0.00</dd>
+          </div>
+          <div class="flex justify-between items-baseline pt-1">
+            <dt class="font-medium" style="color:var(--ink);">ราคา (รวมค่าบริการ)</dt>
+            <dd id="rPriceWithFee" class="tabular font-semibold">฿0.00</dd>
+          </div>
+          <div class="flex justify-between items-baseline">
+            <dt style="color:var(--ink-soft);">VAT (7%) <span id="rVatNote" class="text-xs">— ปิดอยู่</span></dt>
+            <dd id="rVat" class="tabular font-medium">฿0.00</dd>
+          </div>
+        </dl>
+
+        <div class="dashed"></div>
+
+        <div class="pt-5 flex justify-between items-end">
+          <span class="font-display text-sm font-medium" style="color:var(--navy-deep);">ราคาสุทธิ</span>
+          <span id="rGrandTotal" class="font-display text-3xl font-bold tabular" style="color:var(--teal-deep);">฿0.00</span>
+        </div>
+
+        <p class="text-center text-[11px] mt-6 tracking-wide" style="color:var(--ink-soft);">* ยอดคำนวณอัปเดตอัตโนมัติเมื่อกรอกข้อมูล</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = (id) => document.getElementById(id);
+
+  const priceEl = $('price');
+  const currencyEl = $('currency');
+  const foreignShippingEl = $('foreignShipping');
+  const exchangeRateEl = $('exchangeRate');
+  const weightEl = $('weight');
+  const perKgEl = $('pricePerKg');
+  const domesticShippingEl = $('domesticShipping');
+  const customFeeValueEl = $('customFeeValue');
+  const customFeeBox = $('customFeeBox');
+  const vatToggle = $('vatToggle');
+  const receipt = $('receipt');
+
+  let feeMode = null; // '5' | '10' | 'custom'
+  let customType = 'percent'; // 'percent' | 'amount'
+  let vatOn = false;
+
+  const feeButtons = document.querySelectorAll('[data-fee]');
+  const customTypeButtons = document.querySelectorAll('[data-custom-type]');
+
+  function fmt(n){
+    if (!isFinite(n)) n = 0;
+    return '฿' + n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function num(el){
+    const v = parseFloat(el.value);
+    return isNaN(v) || v < 0 ? 0 : v;
+  }
+
+  function updateCurrencyTags(){
+    const cur = currencyEl.value;
+    $('curTag1').textContent = `(${cur})`;
+    $('curTag2').textContent = `(${cur})`;
+  }
+  currencyEl.addEventListener('change', () => { updateCurrencyTags(); render(); });
+
+  function setFeeMode(mode){
+    feeMode = mode;
+    feeButtons.forEach(btn => {
+      btn.setAttribute('data-active', String(btn.dataset.fee === mode));
+    });
+    customFeeBox.classList.toggle('hidden', mode !== 'custom');
+    render();
+  }
+
+  function setCustomType(type){
+    customType = type;
+    customTypeButtons.forEach(btn => {
+      btn.setAttribute('data-active', String(btn.dataset.customType === type));
+    });
+    customFeeValueEl.placeholder = type === 'percent' ? 'เช่น 8 (%)' : 'เช่น 150.00 (บาท)';
+    render();
+  }
+
+  feeButtons.forEach(btn => btn.addEventListener('click', () => setFeeMode(btn.dataset.fee)));
+  customTypeButtons.forEach(btn => btn.addEventListener('click', () => setCustomType(btn.dataset.customType)));
+
+  vatToggle.addEventListener('click', () => {
+    vatOn = !vatOn;
+    vatToggle.dataset.on = String(vatOn);
+    vatToggle.style.background = vatOn ? 'var(--teal)' : 'var(--line)';
+    vatToggle.querySelector('.toggle-thumb').style.transform = vatOn ? 'translateX(20px)' : 'translateX(0)';
+    render();
+  });
+
+  // Fee multiplier: ราคา = baseTotal * (1 + feePercent/100)
+  // Custom "fixed amount" mode instead adds a flat baht amount on top of baseTotal.
+  function getFeeResult(baseTotal){
+    let priceWithFee = baseTotal;
+    let feeAmount = 0;
+    if (feeMode === '5'){
+      priceWithFee = baseTotal * 1.05;
+      feeAmount = priceWithFee - baseTotal;
+    } else if (feeMode === '10'){
+      priceWithFee = baseTotal * 1.10;
+      feeAmount = priceWithFee - baseTotal;
+    } else if (feeMode === 'custom'){
+      const v = num(customFeeValueEl);
+      if (customType === 'percent'){
+        priceWithFee = baseTotal * (1 + v / 100);
+        feeAmount = priceWithFee - baseTotal;
+      } else {
+        feeAmount = v;
+        priceWithFee = baseTotal + v;
+      }
+    }
+    return { priceWithFee, feeAmount };
+  }
+
+  function feeNoteText(){
+    if (feeMode === '5') return '(+5%)';
+    if (feeMode === '10') return '(+10%)';
+    if (feeMode === 'custom') return customType === 'percent' ? `(+${num(customFeeValueEl)}%)` : '(กำหนดเอง)';
+    return '(ยังไม่เลือก)';
+  }
+
+  function render(){
+    const priceRaw = num(priceEl);
+    const foreignShipRaw = num(foreignShippingEl);
+    const rate = num(exchangeRateEl);
+    const weight = num(weightEl);
+    const perKg = num(perKgEl);
+    const domestic = num(domesticShippingEl);
+    const currency = currencyEl.value;
+
+    // (ราคาสินค้า + ค่าส่งต่างประเทศ) × เรทค่าเงิน
+    const convertedTotal = (priceRaw + foreignShipRaw) * rate;
+    const productConverted = priceRaw * rate;
+    const foreignShipConverted = foreignShipRaw * rate;
+
+    // ค่าชิปปิ้ง = น้ำหนักสินค้า × ราคาชิปปิ้ง
+    const shipping = weight * perKg;
+
+    // ต้นทุนรวมก่อนค่าบริการ
+    const baseTotal = convertedTotal + shipping + domestic;
+
+    // ราคา = baseTotal × เปอร์เซ็นต์ค่าบริการ (มาร์กอัป)
+    const { priceWithFee, feeAmount } = getFeeResult(baseTotal);
+
+    // vat = ราคา × 7%
+    const vat = vatOn ? priceWithFee * 0.07 : 0;
+
+    // ราคาสุทธิ = ราคา + vat
+    const grandTotal = priceWithFee + vat;
+
+    $('convertedPreview').textContent = fmt(convertedTotal);
+    $('shippingPreview').textContent = fmt(shipping);
+
+    $('rPriceOriginal').textContent = `(${priceRaw.toLocaleString('th-TH')} ${currency} × ${rate.toLocaleString('th-TH')})`;
+    $('rProduct').textContent = fmt(productConverted);
+    $('rForeignOriginal').textContent = `(${foreignShipRaw.toLocaleString('th-TH')} ${currency} × ${rate.toLocaleString('th-TH')})`;
+    $('rForeign').textContent = fmt(foreignShipConverted);
+    $('rConvertedTotal').textContent = fmt(convertedTotal);
+
+    $('rWeightNote').textContent = weight > 0 || perKg > 0 ? `(${weight.toLocaleString('th-TH')} kg × ฿${perKg.toLocaleString('th-TH')})` : '';
+    $('rShipping').textContent = fmt(shipping);
+    $('rDomestic').textContent = fmt(domestic);
+    $('rBaseTotal').textContent = fmt(baseTotal);
+
+    $('rFeeNote').textContent = feeNoteText();
+    $('rFee').textContent = fmt(feeAmount);
+    $('rPriceWithFee').textContent = fmt(priceWithFee);
+
+    $('rVatNote').textContent = vatOn ? '' : '— ปิดอยู่';
+    $('rVat').textContent = fmt(vat);
+
+    $('rGrandTotal').textContent = fmt(grandTotal);
+  }
+
+  [priceEl, foreignShippingEl, exchangeRateEl, weightEl, perKgEl, domesticShippingEl, customFeeValueEl].forEach(el => {
+    el.addEventListener('input', render);
+  });
+
+  $('calcBtn').addEventListener('click', () => {
+    render();
+    receipt.classList.remove('flash');
+    void receipt.offsetWidth;
+    receipt.classList.add('flash');
+    receipt.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+
+  $('resetBtn').addEventListener('click', () => {
+    [priceEl, foreignShippingEl, exchangeRateEl, weightEl, perKgEl, domesticShippingEl, customFeeValueEl].forEach(el => el.value = '');
+    currencyEl.value = 'CNY';
+    updateCurrencyTags();
+    feeMode = null;
+    feeButtons.forEach(btn => btn.setAttribute('data-active', 'false'));
+    customFeeBox.classList.add('hidden');
+    customType = 'percent';
+    customTypeButtons.forEach(btn => btn.setAttribute('data-active', String(btn.dataset.customType === 'percent')));
+    vatOn = false;
+    vatToggle.dataset.on = 'false';
+    vatToggle.style.background = 'var(--line)';
+    vatToggle.querySelector('.toggle-thumb').style.transform = 'translateX(0)';
+    render();
+  });
+
+  // init default states
+  updateCurrencyTags();
+  setCustomType('percent');
+  render();
+})();
+</script>
+
+</body>
+</html>
